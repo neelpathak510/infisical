@@ -39,6 +39,8 @@ describe("keyValueStoreDAL version counters", () => {
 
     // Action
     await dal.pruneExpiredKeys();
+    expect(await h.db(TableName.KeyValueStore).where({ key }).first()).toBeUndefined();
+
     const secondVersion = await dal.incrementBy(key, {
       incr: 1,
       expiresAt: new Date(Date.now() + 15 * 60 * 1000)
@@ -65,6 +67,8 @@ describe("keyValueStoreDAL version counters", () => {
 
     // Action
     await dal.pruneExpiredKeys();
+    expect(await h.db(TableName.KeyValueStore).where({ key }).first()).toBeDefined();
+
     const secondVersion = await dal.incrementBy(key, {
       incr: 1,
       expiresAt: new Date(Date.now() + 15 * 60 * 1000)
