@@ -4,6 +4,7 @@ import { AxiosError, AxiosRequestConfig, AxiosResponse, HttpStatusCode, isAxiosE
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { createRequestClient } from "@app/lib/config/request";
 import { RateLimitError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 
@@ -20,6 +21,12 @@ export const checklyConnectionOption = () => ({
   app: AppConnectionProvider.Checkly as const,
   methods: Object.values(ChecklyConnectionMethod)
 });
+
+// Checkly paginates list endpoints at 1 to 100 items. Sending either query param
+// opts into paging; omitting both is documented to return every variable, but
+// check-groups still default to 10, so every list here pages at the max.
+const CHECKLY_PAGE_SIZE = 100;
+const CHECKLY_MAX_PAGES = 100;
 
 export class ChecklyClient {
   // One HTTP client for every Checkly connection: the auth headers are set per request.
@@ -50,18 +57,8 @@ export class ChecklyClient {
     return this.connection.credentials;
   }
 
-  async listVariables(accountId: string, limit: number = 50, page: number = 1) {
-    const res = await this.send<TChecklyVariable[]>({
-      accountId,
-      method: "GET",
-      url: `/v1/variables`,
-      params: {
-        limit,
-        page
-      }
-    });
-
-    return res;
+  async listVariables(accountId: string) {
+    return this.listAllPages<TChecklyVariable>(accountId, `/v1/variables`);
   }
 
   async createVariable(accountId: string, variable: TChecklyVariable) {
@@ -145,18 +142,40 @@ export class ChecklyClient {
     return res;
   }
 
-  async listCheckGroups(accountId: string, limit = 50, page = 1) {
-    const res = await this.send<{ id: number; name: string }[]>({
-      accountId,
-      method: "GET",
-      url: `/v1/check-groups`,
-      params: { limit, page }
-    });
+  async listCheckGroups(accountId: string) {
+    const groups = await this.listAllPages<{ id: number; name: string }>(accountId, `/v1/check-groups`);
 
-    return res?.map((group) => ({
+    return groups.map((group) => ({
       id: group.id.toString(),
       name: group.name
     }));
+  }
+
+  private async listAllPages<T>(accountId: string, url: string): Promise<T[]> {
+    const items: T[] = [];
+
+    for (let page = 1; page <= CHECKLY_MAX_PAGES; page += 1) {
+      const batch = await this.send<T[]>({
+        accountId,
+        method: "GET",
+        url,
+        params: {
+          limit: CHECKLY_PAGE_SIZE,
+          page
+        }
+      });
+      const pageItems = batch ?? [];
+      items.push(...pageItems);
+
+      if (pageItems.length < CHECKLY_PAGE_SIZE) {
+        return items;
+      }
+    }
+
+    logger.warn(`Checkly listing of ${url} stopped after ${CHECKLY_MAX_PAGES} pages [count=${items.length}]`);
+    throw new Error(
+      `Checkly returned more than ${CHECKLY_PAGE_SIZE * CHECKLY_MAX_PAGES} items from ${url}, the most Infisical reads.`
+    );
   }
 
   private async getCheckGroup(accountId: string, groupId: string) {

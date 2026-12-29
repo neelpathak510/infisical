@@ -86,7 +86,7 @@ export const ChecklySyncFns = {
       // Handle global variables (existing logic)
       const variables = await client.listVariables(config.accountId);
 
-      const checklySecrets = Object.fromEntries(variables!.map((variable) => [variable.key, variable]));
+      const checklySecrets = Object.fromEntries(variables.map((variable) => [variable.key, variable]));
 
       for await (const key of Object.keys(secretMap)) {
         try {
@@ -167,7 +167,7 @@ export const ChecklySyncFns = {
       // Handle global variables (existing logic)
       const variables = await client.listVariables(config.accountId);
 
-      const checklySecrets = Object.fromEntries(variables!.map((variable) => [variable.key, variable]));
+      const checklySecrets = Object.fromEntries(variables.map((variable) => [variable.key, variable]));
 
       for await (const secret of Object.keys(checklySecrets)) {
         try {
