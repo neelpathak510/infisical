@@ -20,6 +20,7 @@ import { axiosResponseInterceptor } from "./lib/config/request";
 import { removeTemporaryBaseDirectory } from "./lib/files";
 import { initLogger } from "./lib/logger";
 import { CustomLogger } from "./lib/logger/logger";
+import { registerGracefulShutdown } from "./lib/shutdown/graceful-shutdown";
 import { registerInfrastructureMetrics } from "./lib/telemetry/metrics";
 import { queueServiceFactory } from "./queue";
 import { main } from "./server/app";
@@ -95,22 +96,15 @@ const run = async () => {
 
   const bootstrap = await bootstrapCheck({ db, smtp });
 
-  // eslint-disable-next-line
-  process.on("SIGINT", async () => {
-    await server.close();
-    await queue.shutdown();
-    await db.destroy();
-    await removeTemporaryBaseDirectory();
-    process.exit(0);
-  });
-
-  // eslint-disable-next-line
-  process.on("SIGTERM", async () => {
-    await server.close();
-    await queue.shutdown();
-    await db.destroy();
-    await removeTemporaryBaseDirectory();
-    process.exit(0);
+  registerGracefulShutdown({
+    timeoutMs: envConfig.SHUTDOWN_TIMEOUT,
+    logger,
+    steps: [
+      { name: "close HTTP server", run: () => server.close() },
+      { name: "shut down queues", run: () => queue.shutdown() },
+      { name: "close database", run: () => db.destroy() },
+      { name: "remove temporary files", run: () => removeTemporaryBaseDirectory() }
+    ]
   });
 
   if (!envConfig.isDevelopmentMode) {

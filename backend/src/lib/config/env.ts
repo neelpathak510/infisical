@@ -152,6 +152,14 @@ const zodTimeoutMs = ({
       })
   );
 
+export const shutdownTimeoutSchema = z.object({
+  SHUTDOWN_TIMEOUT: zodTimeoutMs({
+    envVar: "SHUTDOWN_TIMEOUT",
+    description: "How long SIGTERM or SIGINT shutdown may run before the process logs the unfinished step and exits",
+    defaultValue: "30s"
+  })
+});
+
 export const secretScanningTimeoutsSchema = z.object({
   SECRET_SCANNING_SCAN_TIMEOUT: zodTimeoutMs({
     envVar: "SECRET_SCANNING_SCAN_TIMEOUT",
@@ -272,6 +280,7 @@ const envSchema = z
     INFISICAL_PLATFORM_VERSION: zpStr(z.string().optional()),
     KUBERNETES_AUTO_FETCH_SERVICE_ACCOUNT_TOKEN: zodStrBool.default("false"),
     PORT: z.coerce.number().default(IS_PACKAGED ? 8080 : 4000),
+    ...shutdownTimeoutSchema.shape,
     DISABLE_SECRET_SCANNING: z
       .enum(["true", "false"])
       .default("false")
