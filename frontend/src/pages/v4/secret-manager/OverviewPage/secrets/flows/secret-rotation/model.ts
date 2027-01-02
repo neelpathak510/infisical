@@ -4,7 +4,9 @@ import type { Resource, Secret } from "../../../secrets-model";
 import {
   AppConnection,
   CloudflareR2AccessLevel,
+  explodePolicies,
   getSecretRotationConnectionApps,
+  isStoredPolicy,
   SECRET_ROTATION_MAP,
   SecretRotation
 } from "./schemas";
@@ -297,7 +299,21 @@ export const rotationParameters = (
   rotation: RotationResource,
   resources: readonly Resource[]
 ): Record<string, unknown> => {
-  if (rotation.parameters) return rotation.parameters;
+  if (rotation.parameters) {
+    if (rotationTypeOf(rotation) !== SecretRotation.CloudflareApiToken) return rotation.parameters;
+
+    const storedPolicies = rotation.parameters.policies;
+    if (!Array.isArray(storedPolicies)) return rotation.parameters;
+
+    return {
+      ...rotation.parameters,
+      policies: storedPolicies.flatMap((policy) =>
+        isStoredPolicy(policy) && Array.isArray(policy.permissionGroupIds)
+          ? explodePolicies([policy])
+          : [policy]
+      )
+    };
+  }
   const type = rotationTypeOf(rotation);
   if (!SQL_ROTATIONS.includes(type)) return ROTATION_TEMPLATES[type].parameters ?? {};
   const username = rotationSecrets(rotation, resources).username?.value;
